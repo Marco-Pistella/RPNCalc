@@ -217,12 +217,13 @@ $ #Undo (undo, Ctrl+Backspace)#
    #undo# can also be typed in the input line or after the
    rpn: prefix. It is not recorded itself, so there is no redo.
 
-   Up to 100 steps are kept. The history is kept while Far is
-   running, also between the dialog and the command line, but it
-   is not saved in the Far settings. A line that contains an
-   error changes neither the stack nor the history.
+   Up to 100 steps are kept while Far is running, also
+   between the dialog and the command line, but they are not
+   saved in the Far settings. A line that contains an error
+   changes neither the stack nor the undo steps.
 
-   If the history is empty, the error "Nothing to undo" is shown.
+   If there are no steps to undo, the error "Nothing to undo"
+   is shown.
 
    ~Contents~@Contents@
 
@@ -266,7 +267,7 @@ $ #Errors and persistence#
       Ctrl+Enter was pressed but the line left the
       stack empty (for example clr).
    #Nothing to undo#
-      The undo history is empty.
+      There are no steps to undo.
    #Unknown command: ...#
       The token is neither a number nor a command.
    #Invalid number: ...#
@@ -298,7 +299,7 @@ $ #Errors and persistence#
    The stack and the angle mode are saved in the Far settings
    when the dialog is closed and after each successful rpn:
    command, together with the display forms set by bin, hex
-   and dec. The undo history is not saved.
+   and dec. The undo steps are not saved.
 
    If Far cannot open the settings when the plugin is first used,
    the calculator works on an empty stack and the stored one is
