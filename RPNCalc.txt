@@ -15,7 +15,7 @@ CONTENTS
   7. Limits
   8. Languages
   9. Building from source
- 10. Sources and latest version
+ 10. Sources and current version
 
 
 1. WHAT IT DOES
@@ -63,6 +63,13 @@ What RPN means
 
   - Far Manager 3.0 (build 4000 or later), 32 or 64-bit: use the DLL of the same bitness as Far
     (X86\RPNCalc.dll or x64\RPNCalc.dll).
+
+  - CPU: the 64-bit DLL runs on any x86-64 CPU; the 32-bit DLL needs a CPU with SSE2 (Intel Pentium 4
+    or AMD Athlon 64, and later).
+
+  - C runtime: the 64-bit DLL, built with clang64 (the default) or ucrt64, needs the Universal C
+    Runtime, which is part of Windows 10 (for Windows 7/8.1 it is an update). The DLLs built with
+    mingw64 or mingw32 need only msvcrt.dll.
 
   - Put RPNCalc.dll, the help file (RPNCalcEng.hlf) and the language file (RPNCalcEng.lng)
     together in a folder of their own under the Far plug-ins folder, for example
@@ -223,7 +230,7 @@ Undo
     A command that changes nothing (swap with two equal entries, for example) is not recorded.
   - Up to 100 steps are kept while Far is running, also between the dialog and the command line.
     They are not saved in the settings. There is no redo.
-  - With an empty history the error "Nothing to undo" is shown.
+  - With no steps to undo the error "Nothing to undo" is shown.
   - undo can be typed in the input line, after the "rpn:" prefix, or given with Ctrl+Backspace in
     the dialog.
 
@@ -247,7 +254,7 @@ Number bases
 Errors
 
   A line that contains an error is cancelled as a whole: the stack, the angle mode and the undo
-  history return to the state they had before the line. The error is shown in the status line of
+  steps return to the state they had before the line. The error is shown in the status line of
   the dialog, or in the message box of "rpn:".
 
   The errors are: not enough operands, division by zero, a result that is not finite, a full stack,
@@ -265,7 +272,7 @@ Persistence
   - The stack is stored as text, in the same syntax that the calculator accepts, with 17
     significant digits so that every value is read back exactly. The display form set by bin, hex
     and dec is kept. Entries that cannot be read back are skipped.
-  - The undo history is not saved.
+  - The undo steps are not saved.
   - The results of the calls to Far are checked. If the stack and the angle mode cannot be saved,
     the message "Cannot save the stack and the angle mode in the Far settings" is shown (after the
     dialog is closed, or as the last line of the message box of "rpn:") and the calculator goes
@@ -289,7 +296,7 @@ Persistence
     positive, and so on) is an error and changes nothing.
   - If memory runs out, the plug-in reports it ("Out of memory" in the status line of the dialog,
     or a message box) and Far goes on. The line that was being evaluated is cancelled like a line
-    with an error: the stack, the angle mode and the undo history are as they were before it.
+    with an error: the stack, the angle mode and the undo steps are as they were before it.
 
 
 8. LANGUAGES
@@ -327,11 +334,9 @@ Rules for a language file
   - "%s" is replaced by a value (a number, a command, the value of X, an error text): keep it, once,
     in the place where it reads naturally. The comment above each message says what it stands for.
     A text without "%s" is shown as it is.
-  - New messages are always added at the end of the file, so the numbers of the existing ones do not
-    change. A language file that lacks the last messages keeps working, but Far reports a bad
-    language file (and the English text is used) when one of the missing messages is needed: compare
-    your file with RPNCalcEng.lng and copy the missing messages at the end. The file has 29
-    messages.
+  - If a language file lacks a message, Far reports a bad language file (and the English text is
+    used) when that message is needed: compare your file with RPNCalcEng.lng and add the missing
+    messages. The file has 29 messages.
 
 What is not translated
 
@@ -345,8 +350,8 @@ The plug-in is a single C++ file, rpncalc.cpp, plus the version resource rpncalc
 author and year, shown in the Details tab of the DLL properties; keep its version equal to the one
 in GetGlobalInfoW, the PLUGIN_VER_* values at the top of the source: build.bat stops if they differ).
 Install MSYS2 (https://www.msys2.org). It is found automatically, usually in C:\msys64; otherwise
-set MSYS2_ROOT. If it is not found, build.bat offers to install it (see MSYS2 below), or else says
-so and prints that address. Then, from the Windows command prompt, in the folder of the project:
+set MSYS2_ROOT. If it is not found, build.bat says where to download it and asks to install it.
+Then, from the Windows command prompt, in the folder of the project:
 
     build.bat          builds both versions, compressed with UPX when it is found
     build.bat x64      builds .\x64\RPNCalc.dll (64 bit)
@@ -354,75 +359,72 @@ so and prints that address. Then, from the Windows command prompt, in the folder
     build.bat noupx    does not compress the DLLs (can be combined with x64 or x86)
     build.bat max      UPX also tries --ultra-brute: much slower, smallest result (not with noupx)
     build.bat zip      also creates RPNCalc-<version>.zip (for example RPNCalc-1.0.1.zip), with
-                       the folders built, RPNCalc.txt, CHANGELOG.TXT and LICENSE (needs tar.exe,
+                       the folders built and the documentation and license files (needs tar.exe,
                        which is part of Windows 10 and later)
 
 RPNCalcEng.lng and RPNCalcEng.hlf are copied next to each DLL, so that the folder is ready to be
 copied into the Far plug-ins folder.
 
-  - MSYS2. If MSYS2 is not found, build.bat offers to download and install it, and asks first. The
-    answer 1 downloads the MSYS2 installer (about 85 MB) with curl into the temporary folder, runs
-    it unattended to install MSYS2 into MSYS2_ROOT (C:\msys64 if it is not set), deletes it, updates
-    MSYS2 with pacman (pacman -Syuu, run twice, because the first run can be cut short by an update
-    of MSYS2 itself) and goes on with the build. A new MSYS2 has no compiler yet, so build.bat then
-    asks which one to install, as described in the next item. The answer 0 installs nothing:
-    build.bat says that MSYS2 was not found, prints where to download it (https://www.msys2.org) and
-    stops, as it does if the answer is not valid (three tries, or the input ends) or if the download
-    or the installation fails. Nothing is downloaded or installed without the answer 1. The offer is
-    made only on x64 Windows that has curl.exe, and when the folder for MSYS2 does not exist or is
-    empty; in any other case build.bat only prints the message (and, if the folder is not empty,
-    says that MSYS2 is not installed there). MSYS2 itself needs 64 bit Windows 10 or later. The
-    installer is the "latest" one of https://github.com/msys2/msys2-installer; the variable MSYS2URL
-    can name another one. It is not checked against a checksum, because none is published for the
-    "latest" installer.
-  - Compilers. The 64 bit DLL is built with the g++ of the MSYS2 environment mingw64 (the smallest
-    DLL) or, if it is missing, ucrt64; the 32 bit DLL with the one of mingw32. The environments
-    that are tried can be set with the variables ENV64 and ENV32. If the compiler of a DLL is
-    missing, build.bat lists the compilers that it can install with pacman, among the environments
-    that are tried (mingw-w64-x86_64-gcc and mingw-w64-ucrt-x86_64-gcc for the 64 bit DLL,
-    mingw-w64-i686-gcc for the 32 bit one), and asks which one to install. The answer 0 installs
-    nothing: the build of that DLL stops with an error, as it does if the answer is not valid
-    (three tries, or the input ends) or if pacman fails. pacman downloads the package; an old
-    MSYS2 may have to be updated first (pacman -Syu in an MSYS2 shell), and then build.bat run
-    again.
-  - The package mingw-w64-x86_64-gcc, for the environment mingw64, gives the smallest 64 bit DLL
-    and a DLL that needs only msvcrt.dll; a DLL built with ucrt64 needs the UCRT (Windows 10, or
-    Windows 7/8.1 with the Universal C Runtime update). MSYS2 has deprecated mingw64 and is
-    phasing out the 32 bit packages (mingw32), so they may disappear from its repositories:
+  - MSYS2. build.bat installs nothing. If MSYS2 is not found it prints where to download it
+    (https://www.msys2.org), says to install it, and stops: run build.bat again after the
+    installation. If MSYS2 is installed in a folder other than C:\msys64, set MSYS2_ROOT to that
+    folder. MSYS2 itself needs 64 bit Windows 10 or later.
+  - Toolchains. The 64 bit DLL is built with the MSYS2 environment clang64 (clang++), the default,
+    or with ucrt64 or mingw64 (g++) when the variable ENV64 names it (for example, set ENV64=ucrt64
+    before running build.bat); the 32 bit DLL is built with mingw32 (g++). ENV64 and ENV32 can list
+    several environments, which are tried in order.
+  - If the toolchain of a DLL is not installed, build.bat prints the pacman command that installs
+    it, for each environment that was tried, and the build of that DLL stops. The packages are
+    mingw-w64-clang-x86_64-toolchain (clang64), mingw-w64-ucrt-x86_64-toolchain (ucrt64),
+    mingw-w64-x86_64-toolchain (mingw64) and mingw-w64-i686-toolchain (mingw32). Run the command
+    in an MSYS2 shell, or from the Command Prompt as
+        C:\msys64\usr\bin\bash.exe -lc "pacman -S --needed <package>"
+    An old MSYS2 may have to be updated first (pacman -Syu in an MSYS2 shell, again until nothing
+    is left to update).
+  - A DLL built with clang64 or ucrt64 needs the UCRT (Windows 10, or Windows 7/8.1 with the
+    Universal C Runtime update); one built with mingw64 or mingw32 needs only msvcrt.dll, and
+    mingw64 gives the smallest 64 bit DLL. MSYS2 has deprecated mingw64 and is phasing out the 32
+    bit packages (mingw32), so they may disappear from its repositories:
     https://www.msys2.org/docs/environments/
+  - CPU. The 64 bit DLL is compiled with -march=x86-64 (any x86-64 CPU). The 32 bit DLL is compiled
+    with -march=i386 (floating point on the x87 unit, no MMX, no SSE) and is linked with libatomic
+    (-latomic), because the i386 has no atomic instructions. The runtime libraries of mingw32 that
+    are linked in statically use SSE2, so the 32 bit DLL needs a CPU with SSE2.
   - plugin.hpp of Far 3 is taken from the folder of the project, from the folder FARSDK (default
     .\PluginSDK; its subfolder Headers.c is tried too, as in Far's own PluginSDK) or from the
     PluginSDK\Headers.c folder of an installed Far; if it is not found, it is downloaded once with
     curl from the official Far Manager repository, into the folder of the project.
-  - UPX is used when upx.exe is found (the MSYS2 folders or the PATH); it roughly halves the size
-    of the DLLs (options --best --lzma), and build.bat shows the size before and after. It is not
+  - UPX is used when upx.exe is found (the MSYS2 folders or the PATH); it roughly halves the size of
+    the DLLs (options --best --lzma), and build.bat shows the size before and after. It is not
     installed by build.bat, which prints the package for the environment in use
-    (mingw-w64-x86_64-upx, mingw-w64-ucrt-x86_64-upx or mingw-w64-i686-upx). With "max" UPX also
-    tries --ultra-brute: many more variants and a much longer time, for the smallest result that
-    UPX can find; the gain over the normal mode may be small. "max" cannot be used with "noupx".
-    Some antivirus programs are suspicious of UPX-packed files: use "noupx" for a DLL that is not
-    packed.
+    (mingw-w64-clang-x86_64-upx, mingw-w64-ucrt-x86_64-upx, mingw-w64-x86_64-upx or
+    mingw-w64-i686-upx). With "max" UPX also tries --ultra-brute: many more variants and a much
+    longer time, for the smallest result that UPX can find; the gain over the normal mode may be
+    small. "max" cannot be used with "noupx". Some antivirus programs are suspicious of UPX-packed
+    files: use "noupx" for a DLL that is not packed.
   - Both DLLs are linked with -Wl,--kill-at: in the 32 bit one, the stdcall exports get the
-    undecorated names that Far looks for. After linking, build.bat checks with objdump that
-    GetGlobalInfoW, SetStartupInfoW, GetPluginInfoW and OpenW are exported with those names, and
-    deletes the previous DLL before linking, so that a failed build never leaves an old one behind.
+    undecorated names that Far looks for. After linking, build.bat checks with objdump (llvm-objdump
+    with clang64) that GetGlobalInfoW, SetStartupInfoW, GetPluginInfoW and OpenW are exported with
+    those names, and deletes the previous DLL before linking, so that a failed build never leaves
+    an old one behind.
 
 Compile options (-D on the compiler command line)
 
   RPN_MIN_FAR_BUILD     the oldest Far build that loads the plug-in (default 4000)
   RPN_KEEP_FUNCTEXCEPT  keep the exception helpers of libstdc++ instead of the small ones in the
-                        source (build.bat tries again with it when the first compilation fails)
+                        source (build.bat tries again with it when the first compilation with g++
+                        fails; with clang64, which uses libc++, it has no effect)
 
 Structure of the source
 
   - Engine: a class that holds the stack (a vector of {value, base} entries), the angle mode and the
-    undo history. Eval() splits a line into tokens and executes them one by one. Before the line it
+    undo steps. Eval() splits a line into tokens and executes them one by one. Before the line it
     takes a copy of the state; on a user error (RpnError), or on any other exception such as
     std::bad_alloc, it puts the copy back (by swapping, so this cannot fail) and the line is
     cancelled as a whole: every line is atomic. An undo step keeps only what a command can change:
     the top three levels of the stack, or the whole stack for clr, sum and avg, so recording a step
     costs the same on a stack of 10000 entries as on an empty one. The steps are shared pointers,
-    so the history is cheap to copy.
+    so the list of steps is cheap to copy.
   - Parser and formatter: numbers are read and written with the C runtime (strtod, snprintf), not
     with iostream or locale classes, so that the result does not depend on the Windows locale and
     the libstdc++ locale code stays out of the DLL. The same syntax is used for typing, for the
@@ -444,8 +446,9 @@ Structure of the source
   - Identity: PLUGIN_NAME, PLUGIN_DESC, PLUGIN_AUTHOR and PLUGIN_VER_* at the top of the source are
     used by GetGlobalInfoW (the plug-in information that Far shows).
   - Size: the DLL is kept small by not using <iostream>, <sstream>, <locale> and <unordered_map>, by
-    replacing the default terminate handler and the libstdc++ exception helpers with small ones, and
-    by linking the C++ runtime statically, with garbage collection of the unused sections.
+    linking the C++ runtime statically, with garbage collection of the unused sections, and, with
+    libstdc++ (g++), by replacing its default terminate handler and its exception helpers with
+    small ones.
 
 To add a message to the plug-in: add its identifier to the enum before M_COUNT, its English text at
 the same position in kDefaultMsg, and the message at the same position in every .lng file, with a
@@ -453,13 +456,11 @@ comment above it that says what "%s" stands for. The enum, kDefaultMsg and RPNCa
 messages in the same order, with the same text.
 
 
-10. SOURCES AND LATEST VERSION
+10. SOURCES AND CURRENT VERSION
 ----------------------------------------------------------------------------------------------------
 
-The source code of RPNCalc and its latest version are available at:
+The source code of RPNCalc and its current version are available at:
 
     https://github.com/Marco-Pistella/RPNCalc
-
-The changes of each version are listed in the file CHANGELOG.TXT.
 
 To build the plug-in from the sources, see section 9.

@@ -43,7 +43,7 @@ There are no parentheses: the order of the commands is the order of evaluation. 
 - Radians or degrees for the trigonometric functions.
 - Integers in binary, hexadecimal and decimal (`1010#B`, `FF#H`, `255#D`) and the `bin`, `hex`, `dec` display commands.
 - Undo: 100 steps, shared by the dialog and the command line.
-- Every line is atomic: if it contains an error (or if memory runs out), the stack, the angle mode and the undo history return to the state they had before the line.
+- Every line is atomic: if it contains an error (or if memory runs out), the stack, the angle mode and the undo steps return to the state they had before the line.
 - The stack and the angle mode are saved in the Far settings of the plug-in.
 - All the texts come from a Far language file (`.lng`), so the plug-in can be translated without recompiling. The English texts are also built into the DLL.
 - Numbers are read and written with the C runtime, so the result does not depend on the Windows locale.
@@ -51,6 +51,8 @@ There are no parentheses: the order of the commands is the order of evaluation. 
 ## Requirements and installation
 
 - Far Manager 3.0 (build 4000 or later), 32 or 64 bit. Use the DLL of the same bitness as Far (`X86\RPNCalc.dll` or `x64\RPNCalc.dll`).
+- CPU: the 64-bit DLL runs on any x86-64 CPU; the 32-bit DLL needs a CPU with SSE2 (Intel Pentium 4 or AMD Athlon 64, and later).
+- C runtime: the 64-bit DLL, built with `clang64` (the default) or `ucrt64`, needs the Universal C Runtime, which is part of Windows 10 (for Windows 7/8.1 it is an update). The DLLs built with `mingw64` or `mingw32` need only `msvcrt.dll`.
 - Put `RPNCalc.dll`, the help file `RPNCalcEng.hlf` and the language file `RPNCalcEng.lng` together in a folder of their own under the Far plug-ins folder, for example:
 
   ```
@@ -163,7 +165,7 @@ The value itself does not change: it is only shown in another base. Negative num
 
 A line that contains an error is cancelled as a whole. The error is shown in the status line of the dialog, or in the message box of `rpn:`.
 
-The stack and the angle mode are stored in the Far settings of the plug-in when the dialog is closed and after every successful `rpn:` line, and are read the first time the plug-in is used in a Far session. The stack is stored as text, in the same syntax that the calculator accepts, with 17 significant digits so that every value is read back exactly. The undo history is not saved. The results of the calls to Far are checked: if the stack and the angle mode cannot be saved, the message "Cannot save the stack and the angle mode in the Far settings" is shown and the calculator goes on working. If Far cannot open the settings when the plug-in is first used, the calculator works on an empty stack and the stored one is not overwritten: nothing is saved until it has been read, and the next use tries again.
+The stack and the angle mode are stored in the Far settings of the plug-in when the dialog is closed and after every successful `rpn:` line, and are read the first time the plug-in is used in a Far session. The stack is stored as text, in the same syntax that the calculator accepts, with 17 significant digits so that every value is read back exactly. The undo steps are not saved. The results of the calls to Far are checked: if the stack and the angle mode cannot be saved, the message "Cannot save the stack and the angle mode in the Far settings" is shown and the calculator goes on working. If Far cannot open the settings when the plug-in is first used, the calculator works on an empty stack and the stored one is not overwritten: nothing is saved until it has been read, and the next use tries again.
 
 ## Limits
 
@@ -185,11 +187,11 @@ Every text that the plug-in shows comes from a Far language file in the folder o
 
 Keep every message, in the same order, and keep `%s` once in each message that has it. The names of the commands and the prefix `rpn:` are not translated.
 
-New messages are always added at the end of the file. A language file that lacks the last messages keeps working, but Far reports a bad language file (and the English text is used) when one of the missing messages is needed, so copy them from `RPNCalcEng.lng`. The file has 29 messages.
+If a language file lacks a message, Far reports a bad language file (and the English text is used) when that message is needed: compare the file with `RPNCalcEng.lng` and add the missing messages. The file has 29 messages.
 
 ## Building from source
 
-The plug-in is a single C++ file, `rpncalc.cpp`, plus the version resource `rpncalc.rc`. You need [MSYS2](https://www.msys2.org) (found automatically, usually in `C:\msys64`; otherwise set `MSYS2_ROOT`; if it is not found, `build.bat` offers to install it, see **MSYS2** below). From the Windows command prompt, in the folder of the project:
+The plug-in is a single C++ file, `rpncalc.cpp`, plus the version resource `rpncalc.rc`. You need [MSYS2](https://www.msys2.org) (found automatically, usually in `C:\msys64`; otherwise set `MSYS2_ROOT`; if it is not found, `build.bat` says where to download it and asks you to install it, see **MSYS2** below). From the Windows command prompt, in the folder of the project:
 
 ```
 build.bat          builds both versions, compressed with UPX when it is found
@@ -197,19 +199,20 @@ build.bat x64      builds .\x64\RPNCalc.dll (64 bit)
 build.bat x86      builds .\X86\RPNCalc.dll (32 bit)
 build.bat noupx    does not compress the DLLs (can be combined with x64 or x86)
 build.bat max      UPX also tries --ultra-brute: much slower, the smallest result (not with noupx)
-build.bat zip      also creates RPNCalc-<version>.zip, for example RPNCalc-1.0.1.zip, with the folders built, RPNCalc.txt, CHANGELOG.TXT and LICENSE
+build.bat zip      also creates RPNCalc-<version>.zip, for example RPNCalc-1.0.1.zip, with the folders built and the documentation and license files
 ```
 
 `RPNCalcEng.lng` and `RPNCalcEng.hlf` are copied next to each DLL, so that the folder is ready to be copied into the Far plug-ins folder.
 
-- **MSYS2.** If it is not found, `build.bat` offers to download and install it, and asks first. With `1` it downloads the MSYS2 installer (about 85 MB) into the temporary folder, installs MSYS2 unattended into `MSYS2_ROOT` (default `C:\msys64`), updates it with `pacman` and goes on with the build; the new MSYS2 has no compiler yet, so `build.bat` asks which one to install (see **Compilers**). With `0`, with an answer that is not valid, or if the download or the installation fails, `build.bat` says that MSYS2 was not found, prints where to download it (<https://www.msys2.org>) and stops. Nothing is downloaded or installed without the answer `1`. The offer is made only on x64 Windows that has `curl.exe`, when the folder for MSYS2 does not exist or is empty; otherwise `build.bat` only prints that message. The installer is the `latest` one of [msys2-installer](https://github.com/msys2/msys2-installer), or the one named by the variable `MSYS2URL`; it is not checked against a checksum, because none is published for the `latest` one. MSYS2 needs 64 bit Windows 10 or later.
-- **Compilers.** The 64 bit DLL is built with the g++ of the MSYS2 environment `mingw64` or, if it is missing, `ucrt64`; the 32 bit DLL with the one of `mingw32` (the environments tried can be set with `ENV64` and `ENV32`). If the compiler of a DLL is missing, `build.bat` lists the compilers it can install with `pacman` (`mingw-w64-x86_64-gcc` and `mingw-w64-ucrt-x86_64-gcc` for the 64 bit DLL, `mingw-w64-i686-gcc` for the 32 bit one) and asks which one to install, or none. With none, with an answer that is not valid, or if `pacman` fails, the build of that DLL stops with an error. Nothing is installed without that answer. A DLL built with `mingw64` needs only `msvcrt.dll`; one built with `ucrt64` needs the UCRT (Windows 10, or 7/8.1 with the update). MSYS2 has deprecated `mingw64` and is phasing out `mingw32` (see <https://www.msys2.org/docs/environments/>), so those packages may disappear.
+- **MSYS2.** `build.bat` installs nothing. If MSYS2 is not found, it prints where to download it (<https://www.msys2.org>), says to install it, and stops: run `build.bat` again after the installation. If MSYS2 is installed in a folder other than `C:\msys64`, set `MSYS2_ROOT` to that folder. MSYS2 needs 64 bit Windows 10 or later.
+- **Toolchains.** The 64 bit DLL is built with the MSYS2 environment `clang64` (`clang++`), the default, or with `ucrt64` or `mingw64` (`g++`) when the variable `ENV64` names it (for example, `set ENV64=ucrt64` before running `build.bat`); the 32 bit DLL is built with `mingw32` (`g++`). `ENV64` and `ENV32` can list several environments, which are tried in order. If the toolchain of a DLL is not installed, `build.bat` prints the `pacman` command that installs it, for each environment tried, and the build of that DLL stops. The packages are `mingw-w64-clang-x86_64-toolchain` (`clang64`), `mingw-w64-ucrt-x86_64-toolchain` (`ucrt64`), `mingw-w64-x86_64-toolchain` (`mingw64`) and `mingw-w64-i686-toolchain` (`mingw32`). Run the command in an MSYS2 shell, or from the Command Prompt as `C:\msys64\usr\bin\bash.exe -lc "pacman -S --needed <package>"`; an old MSYS2 may have to be updated first (`pacman -Syu` in an MSYS2 shell, again until nothing is left to update). A DLL built with `clang64` or `ucrt64` needs the UCRT (Windows 10, or 7/8.1 with the update); one built with `mingw64` or `mingw32` needs only `msvcrt.dll`. MSYS2 has deprecated `mingw64` and is phasing out `mingw32` (see <https://www.msys2.org/docs/environments/>), so those packages may disappear.
+- **CPU.** The 64 bit DLL is compiled with `-march=x86-64` (any x86-64 CPU). The 32 bit DLL is compiled with `-march=i386` (floating point on the x87 unit, no MMX, no SSE) and is linked with `libatomic` (`-latomic`), because the i386 has no atomic instructions. The runtime libraries of `mingw32` that are linked in statically use SSE2, so the 32 bit DLL needs a CPU with SSE2.
 - **plugin.hpp.** The Far 3 header is taken from the folder of the project, from the folder `FARSDK` (default `.\PluginSDK`) or from the `PluginSDK\Headers.c` folder of an installed Far. If it is not found, it is downloaded once with `curl` from the official Far Manager repository, into the folder of the project.
 - **UPX.** Used when `upx.exe` is found (the MSYS2 folders or the `PATH`), with `--best --lzma`; `build.bat` shows the size before and after. With `max` UPX also tries `--ultra-brute`: many more variants and a much longer time, for the smallest result UPX can find; the gain over the normal mode may be small, and `max` cannot be used with `noupx`. Some antivirus programs are suspicious of UPX-packed files: use `noupx` for a DLL that is not packed.
 - **Version.** `build.bat` stops if the version in `rpncalc.rc` differs from the `PLUGIN_VER_*` values at the top of `rpncalc.cpp`.
-- **Exports.** Both DLLs are linked with `-Wl,--kill-at`. After linking, `build.bat` checks with `objdump` that `GetGlobalInfoW`, `SetStartupInfoW`, `GetPluginInfoW` and `OpenW` are exported with undecorated names.
+- **Exports.** Both DLLs are linked with `-Wl,--kill-at`. After linking, `build.bat` checks with `objdump` (`llvm-objdump` with `clang64`) that `GetGlobalInfoW`, `SetStartupInfoW`, `GetPluginInfoW` and `OpenW` are exported with undecorated names.
 
-Compile options (`-D` on the compiler command line): `RPN_MIN_FAR_BUILD` (the oldest Far build that loads the plug-in, default 4000) and `RPN_KEEP_FUNCTEXCEPT` (keep the exception helpers of libstdc++ instead of the small ones in the source).
+Compile options (`-D` on the compiler command line): `RPN_MIN_FAR_BUILD` (the oldest Far build that loads the plug-in, default 4000) and `RPN_KEEP_FUNCTEXCEPT` (keep the exception helpers of libstdc++ instead of the small ones in the source; `build.bat` tries again with it when the first compilation with `g++` fails, and with `clang64`, which uses libc++, it has no effect).
 
 ## Files
 
@@ -219,7 +222,6 @@ Compile options (`-D` on the compiler command line): `RPN_MIN_FAR_BUILD` (the ol
 - `RPNCalcEng.lng`: the language file (English)
 - `RPNCalcEng.hlf`: the help file (English)
 - `RPNCalc.txt`: the full documentation
-- `CHANGELOG.TXT`: the changes of each version
 - `LICENSE`: the MIT License
 
 ## License

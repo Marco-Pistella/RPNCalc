@@ -17,8 +17,8 @@ Corrected
   1. A line interrupted by an exception was not cancelled. Engine::Eval put the state back only
      after an error of the user (RpnError). If the memory ran out in the middle of a line
      (std::bad_alloc), the part of the line that had already run stayed on the stack, and the
-     undo history could disagree with the stack. Now any exception cancels the whole line: stack,
-     angle mode and undo history are as they were before it. The state is put back by swapping,
+     undo steps could disagree with the stack. Now any exception cancels the whole line: stack,
+     angle mode and undo steps are as they were before it. The state is put back by swapping,
      so this cannot fail in its turn, and the exception goes on to the caller, which reports
      "Out of memory" as before.
 
@@ -72,42 +72,47 @@ Language file
 
 Build script
 
-  9. build.bat, MSYS2 not found: it used to stop with an error message. Now it first offers to
-     download MSYS2 and to install it, and asks for an answer. With 1 it downloads the MSYS2
-     installer (about 85 MB; the "latest" one of https://github.com/msys2/msys2-installer) with curl
-     into the temporary folder, runs it unattended to install MSYS2 into MSYS2_ROOT (C:\msys64 if it
-     is not set), deletes it, updates MSYS2 with pacman (pacman -Syuu, run twice) and goes on with
-     the build: the new MSYS2 has no compiler yet, so the menu described in the next item is shown.
-     With 0, with an answer that is not valid three times (also when the input is not a keyboard and
-     ends), or if the download or the installation fails, it prints the error message, which now
-     gives the address to download MSYS2 (https://www.msys2.org), and the build stops, as before.
-     Nothing is downloaded or installed without the answer 1. The offer is made only on x64 Windows
-     that has curl.exe, and when the folder for MSYS2 does not exist or is empty; in any other case
-     only the error message is printed. The new variable MSYS2URL names another installer instead of
-     the default one. The installer is not checked against a checksum, because none is published for
-     the "latest" one.
+  9. build.bat, MSYS2 not found: it used to stop with an error message. Now the message says where
+     to download MSYS2 (https://www.msys2.org) and asks to install it, and then to run build.bat
+     again; MSYS2 is looked for in C:\msys64 or in the folder named by MSYS2_ROOT. build.bat does
+     not download or install anything.
 
- 10. build.bat, MSYS2 found but the compiler of a DLL missing: it used to print the pacman
-     command and stop. Now it lists the compilers that it can install with pacman, among the
-     environments that are tried (ENV64, ENV32): mingw-w64-x86_64-gcc and
-     mingw-w64-ucrt-x86_64-gcc for the 64 bit DLL, mingw-w64-i686-gcc for the 32 bit one. The
-     user types the number of the one to install, or 0 for none. The package is installed with
-     pacman, which downloads it, and the build goes on. With 0, with an answer that is not valid
-     three times (also when the input is not a keyboard and ends), or if pacman fails, the build
-     of that DLL stops with an error that says that the DLL cannot be built. If pacman fails
-     because MSYS2 is old, update it (pacman -Syu in an MSYS2 shell) and run build.bat again.
-     MSYS2 has deprecated the environment mingw64 and is phasing out the 32 bit packages
-     (mingw32): they can disappear from its repositories
+ 10. build.bat, toolchains: the 64 bit DLL is now built with the MSYS2 environment clang64 by
+     default (clang++, with the UCRT); ucrt64 and mingw64 (g++) can be used instead by setting
+     ENV64, for example set ENV64=ucrt64. The 32 bit DLL is built with mingw32 (g++). If the
+     toolchain of a DLL is not installed, build.bat prints the pacman command that installs it (the
+     package mingw-w64-<environment>-toolchain), for each environment that was tried, and the build
+     of that DLL stops: nothing is installed by the script. MSYS2 has deprecated mingw64 and is
+     phasing out the 32 bit packages (mingw32): they can disappear from its repositories
      (https://www.msys2.org/docs/environments/).
 
- 11. build.bat zip: the package now contains CHANGELOG.TXT as well (the build stops with an
+ 11. build.bat, CPU: the code of the plug-in is now compiled for a defined CPU: the 64 bit DLL
+     with -march=x86-64 (any x86-64 CPU), the 32 bit DLL with -march=i386 (x87 floating point,
+     no MMX and no SSE). The i386 has no atomic instructions, so for the reference counts of
+     shared_ptr GCC calls libatomic, and build.bat links it in (-latomic) when it finds
+     libatomic.a: without it the link of the 32 bit DLL fails with an undefined reference to
+     __atomic_fetch_add_4 (GCC 16). Only the code of RPNCalc is compiled with these options: the
+     C and C++ runtime libraries that are linked in statically come from the MSYS2 packages and
+     are not recompiled. Those of mingw32 contain SSE2, CMOV and XADD instructions (found in a
+     DLL built with GCC 16.2), among them the exception handling code that runs when the DLL is
+     loaded: the 32 bit DLL therefore needs a CPU with SSE2. The 64 bit DLL runs on any x86-64
+     CPU.
+
+ 12. build.bat zip: the package now contains CHANGELOG.TXT as well (the build stops with an
      error if the file is missing).
 
- 12. build.bat max: a new switch, optional (without it nothing changes). UPX is run with
+ 13. build.bat max: a new switch, optional (without it nothing changes). UPX is run with
      --best --ultra-brute --lzma instead of --best --lzma: it tries many more variants, takes
      much longer (the script says so) and keeps the smallest result it finds; the gain over the
      normal mode may be small. "max" cannot be used with "noupx". In both modes the script now
      shows the size of the DLL before and after the packing.
+
+ 14. build.bat, messages: it shows the name and version of the compiler, shows all the messages
+     of the compiler (both output streams) and its exit code when a compilation fails, and stops
+     with a clear message when the previous DLL cannot be deleted because it is in use. The
+     check of the exports finds the names as plain text, so it does not depend on the way the
+     objdump of the toolchain ends its lines (llvm-objdump, used with clang64, ends them with LF
+     only, and findstr cannot match an end of line anchor on such lines).
 
 
 VERSION 1.0.0
@@ -124,7 +129,7 @@ First release.
   - Integers in binary, hexadecimal and decimal (1010#B, FF#H, 255#D) and the bin, hex and dec
     commands.
   - Undo of 100 steps, shared by the dialog and the command line.
-  - Every line is atomic: after an error the stack, the angle mode and the undo history are as
+  - Every line is atomic: after an error the stack, the angle mode and the undo steps are as
     they were before the line.
   - Numbers read and written with the C runtime, independent of the Windows locale; 17 digits in
     the saved stack so that every value is read back exactly.

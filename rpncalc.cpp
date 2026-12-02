@@ -11,14 +11,14 @@
  *
  * Structure of the file:
  *   1. GUIDs, identity, help topics, and the replacements for the libstdc++ error helpers (size of the DLL).
- *   2. Messages: the translatable texts (ids, built-in English texts, GetMsg, FormatMsg).
- *   3. The engine: number parser and formatter, and the Engine class (stack, angle mode, undo history, commands).
+ *   2. Messages: the texts that a language file can replace (ids, built-in English texts, GetMsg, FormatMsg).
+ *   3. The engine: number parser and formatter, and the Engine class (stack, angle mode, undo steps, commands).
  *   4. Global state and persistence (Far settings).
  *   5. The dialog and the "rpn:" command line.
  *   6. The exported functions.
  *
  * Design notes:
- *   - A line is atomic: Engine::Eval restores the stack, the angle mode and the undo history when a command fails,
+ *   - A line is atomic: Engine::Eval restores the stack, the angle mode and the undo steps when a command fails,
  *     and also when an exception such as std::bad_alloc interrupts the line (the exception then goes on to the caller).
  *   - An undo step keeps only the levels of the stack that a command can change (see UndoStep), so recording a step
  *     costs the same on an empty stack and on a stack of 10000 entries.
@@ -265,7 +265,7 @@ static std::wstring FormatSave(const Item& it)
     return it.base == 10 ? FormatBase(it.v, 10) + L"#D" : FormatItem(it, 17);
 }
 
-// Shortest "%.15g".."%.17g" text that parses back to exactly the same double. Used when X is handed
+// The briefest "%.15g".."%.17g" text that parses back to exactly the same double. Used when X is handed
 // to another consumer (the Far command line) and must not lose precision.
 static std::wstring FormatExact(const Item& it);   // defined after ParseNum
 
@@ -352,11 +352,11 @@ static std::vector<std::wstring> Split(const std::wstring& s)
 // Command name -> numeric id.
 struct Cmd { const wchar_t* name; int id; };
 
-// Linear lookup in a command table; returns the id, or -1 if the name is not present.
-static int Lookup(const Cmd* tab, size_t n, const std::wstring& t)
+// Linear lookup in a list of commands; returns the id, or -1 if the name is not present.
+static int Lookup(const Cmd* cmds, size_t n, const std::wstring& t)
 {
     for (size_t i = 0; i < n; i++)
-        if (t == tab[i].name) return tab[i].id;
+        if (t == cmds[i].name) return cmds[i].id;
     return -1;
 }
 
@@ -458,7 +458,7 @@ public:
     bool deg = false;         // angle mode: false = radians, true = degrees
 
     // Evaluates a line of white-space separated tokens. Returns false and sets err on failure;
-    // in that case the stack, the angle mode and the undo history are rolled back to their
+    // in that case the stack, the angle mode and the undo steps are rolled back to their
     // state before the call, so a line is applied atomically.
     // Any other exception (std::bad_alloc: memory exhausted) cancels the line in the same way and then goes on to
     // the caller: the engine is never left half way through a line.
@@ -466,29 +466,29 @@ public:
     {
         // The copies are made before anything is changed: if making them fails, nothing has to be undone.
         std::vector<Item> backup = st;
-        std::vector<StatePtr> backupHist = hist;   // the steps are shared, so copying the vector is cheap
+        std::vector<StatePtr> backupSteps = undoSteps;   // the steps are shared, so copying the vector is cheap
         const bool backupDeg = deg;
         try {
             for (const std::wstring& tok : Split(line)) Token(tok);
             return true;
         } catch (const RpnError& e) {
-            Rollback(backup, backupDeg, backupHist);
+            Rollback(backup, backupDeg, backupSteps);
             err = e.msg;
             return false;
         } catch (...) {
-            Rollback(backup, backupDeg, backupHist);
+            Rollback(backup, backupDeg, backupSteps);
             throw;
         }
     }
 
-    // True if nothing has been calculated yet: empty stack, radians, no undo history.
-    bool Pristine() const { return st.empty() && !deg && hist.empty(); }
+    // True if nothing has been calculated yet: empty stack, radians, no undo steps.
+    bool Pristine() const { return st.empty() && !deg && undoSteps.empty(); }
 
 private:
     static constexpr double kPi = 3.14159265358979323846;
     static constexpr size_t kUndoDepth = 100;   // maximum number of undo steps kept
 
-    std::vector<StatePtr> hist;                 // undo history, oldest first; not persisted
+    std::vector<StatePtr> undoSteps;            // undo steps, oldest first; not persisted
 
     void Need(size_t n) { if (st.size() < n) throw RpnError{ GetMsg(M_ERR_NOT_ENOUGH) }; }
     double Pop() { double v = st.back().v; st.pop_back(); return v; }
@@ -512,7 +512,7 @@ private:
     // (a double near pi is only known to about one ULP) and 0 is returned. This is a deliberate
     // choice, and a result that really is that small is lost with it: sin(3.1415926535897936) is
     // -3.2e-16 and gives 0. It is documented in the help and in RPNCalc.txt. Not applied for
-    // |a| >= 1e9, where the argument's own resolution is too coarse for the test to mean anything.
+    // |a| >= 1e9, where the argument's own resolution is too coarse for the check to mean anything.
     // A small result of a small argument (sin(1e-16)) is far above that threshold and is kept.
     static double Snap(double r, double a)
     {
@@ -525,7 +525,7 @@ private:
     // The plain sum is used when it is finite. If it overflows (1e308 1e308 -1e308), the entries are
     // summed scaled by 2^-14 and the result is scaled back. Since the stack holds at most
     // kMaxStack < 2^14 finite entries, no partial sum of the scaled values can overflow, so a
-    // representable result is not lost to an intermediate overflow.
+    // result that fits in a double is not lost to an intermediate overflow.
     // Accuracy is that of ordinary floating-point summation: heavy cancellation can still lose small
     // terms (1e308 1e-100 1e308 -1e308 -1e308 sum gives 0), and on the scaled path terms below about
     // 2^-1008 are not preserved exactly.
@@ -540,7 +540,7 @@ private:
         return std::ldexp(average ? s / n : s, 14);
     }
 
-    // Requires X to be an integer exactly representable as a double (|X| <= 2^53).
+    // Requires X to be an integer that a double holds exactly (|X| <= 2^53).
     void NeedInt()
     {
         Need(1);
@@ -565,26 +565,26 @@ private:
     }
 
     // Puts back the state saved by Eval. It only swaps, so it cannot fail, not even when memory is exhausted.
-    void Rollback(std::vector<Item>& savedStack, bool savedDeg, std::vector<StatePtr>& savedHist) noexcept
+    void Rollback(std::vector<Item>& savedStack, bool savedDeg, std::vector<StatePtr>& savedSteps) noexcept
     {
         st.swap(savedStack);
         deg = savedDeg;
-        hist.swap(savedHist);
+        undoSteps.swap(savedSteps);
     }
 
-    // Appends a step to the undo history, dropping the oldest one beyond kUndoDepth.
+    // Appends a step to the list of undo steps, dropping the oldest one beyond kUndoDepth.
     void Remember(const StatePtr& s)
     {
-        hist.push_back(s);
-        if (hist.size() > kUndoDepth) hist.erase(hist.begin());
+        undoSteps.push_back(s);
+        if (undoSteps.size() > kUndoDepth) undoSteps.erase(undoSteps.begin());
     }
 
-    // Takes back the most recent step and removes it from the history. The state at this point is the one the
+    // Takes back the most recent step and removes it from the list. The state at this point is the one the
     // command left, so for a step with a partial record the entries below the recorded levels are the original ones.
     void Undo()
     {
-        if (hist.empty()) throw RpnError{ GetMsg(M_ERR_NO_UNDO) };
-        const UndoStep& s = *hist.back();
+        if (undoSteps.empty()) throw RpnError{ GetMsg(M_ERR_NO_UNDO) };
+        const UndoStep& s = *undoSteps.back();
         if (s.whole) {
             st = s.all;
         } else {
@@ -592,7 +592,7 @@ private:
             st.insert(st.end(), s.top, s.top + s.nTop);        // put the recorded levels back
         }
         deg = s.deg;
-        hist.pop_back();
+        undoSteps.pop_back();
     }
 
     // The commands that can change any level of the stack, not only the top kTouched ones (see UndoStep).
@@ -654,11 +654,11 @@ private:
     // Binary operators. Returns false if t is not one of them.
     bool Binary(const std::wstring& t)
     {
-        static const Cmd tab[] = {
+        static const Cmd cmds[] = {
             { L"+", 1 }, { L"-", 2 }, { L"*", 3 }, { L"/", 4 }, { L"^", 5 }, { L"**", 5 },
             { L"%", 6 }, { L"mod", 6 }, { L"atan2", 7 }, { L"min", 8 }, { L"max", 9 }
         };
-        const int op = Lookup(tab, sizeof tab / sizeof tab[0], t);
+        const int op = Lookup(cmds, sizeof cmds / sizeof cmds[0], t);
         if (op < 0) return false;
 
         Need(2);
@@ -685,7 +685,7 @@ private:
     // overflow and undefined results are caught by Push (M_ERR_INVALID_RESULT).
     bool Unary(const std::wstring& t)
     {
-        static const Cmd tab[] = {
+        static const Cmd cmds[] = {
             { L"neg", U_NEG }, { L"chs", U_NEG }, { L"abs", U_ABS }, { L"inv", U_INV },
             { L"sq", U_SQ }, { L"sqrt", U_SQRT }, { L"cbrt", U_CBRT }, { L"exp", U_EXP },
             { L"ln", U_LN }, { L"log", U_LOG }, { L"log2", U_LOG2 },
@@ -695,7 +695,7 @@ private:
             { L"fact", U_FACT }, { L"floor", U_FLOOR }, { L"ceil", U_CEIL },
             { L"round", U_ROUND }, { L"int", U_TRUNC }
         };
-        const int op = Lookup(tab, sizeof tab / sizeof tab[0], t);
+        const int op = Lookup(cmds, sizeof cmds / sizeof cmds[0], t);
         if (op < 0) return false;
 
         Need(1);
@@ -838,9 +838,9 @@ static void LoadState()
     g_loaded = true;
 }
 
-// Writes the stack (bottom first, in FormatSave form) and the angle mode to the settings.
-// The undo history is not persisted. Returns false if they could not be written: the settings could not be opened,
-// Far refused a value, or the stored state was never read (see LoadState), so overwriting it would lose it.
+// Writes the stack (bottom first, in FormatSave form) and the angle mode to the settings. Returns false if they
+// could not be written: the settings could not be opened, Far refused a value, or the stored state was never read
+// (see LoadState), so overwriting it would lose it. The undo steps are not persisted.
 static bool SaveState()
 {
     if (!g_loaded) return false;
